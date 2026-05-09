@@ -1,0 +1,88 @@
+# version: '3.8'
+
+services:
+  # Frontend Service (SvelteKit + NGINX)
+  frontend:
+    build:
+      context: ./packages/frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./packages/frontend/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./packages/frontend/dist:/usr/share/nginx/html:ro
+    depends_on:
+      - backend-core
+    networks:
+      - ai-learning-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # Backend Core Service (BunJS + Hono)
+  backend-core:
+    build:
+      context: ./packages/backend-core
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - DATABASE_URL=sqlite:/app/data/database.sqlite
+      - AI_SERVICE_URL=http://ai-service:3001
+      - GROQ_API_KEY=${GROQ_API_KEY}
+    volumes:
+      - ./packages/backend-core:/app
+      - backend-data:/app/data
+    depends_on:
+      - ai-service
+    networks:
+      - ai-learning-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # AI Service (Isolated for CLT Prompts)
+  ai-service:
+    build:
+      context: ./packages/ai-service
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+    volumes:
+      - ./packages/ai-service:/app
+    networks:
+      - ai-learning-network
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  # Database (SQLite - Lightweight for 8GB RAM)
+  database:
+    build:
+      context: ./packages/database
+      dockerfile: Dockerfile
+    volumes:
+      - database-data:/app/data
+    networks:
+      - ai-learning-network
+    restart: unless-stopped
+
+networks:
+  ai-learning-network:
+    driver: bridge
+
+volumes:
+  backend-data:
+  database-data:
